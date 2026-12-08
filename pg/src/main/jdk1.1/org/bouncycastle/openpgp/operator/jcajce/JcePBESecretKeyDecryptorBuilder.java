@@ -1,0 +1,113 @@
+package org.bouncycastle.openpgp.operator.jcajce;
+
+import java.security.GeneralSecurityException;
+import java.security.Provider;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.bouncycastle.bcpg.SymmetricKeyUtils;
+import org.bouncycastle.crypto.digests.SHA256Digest;
+import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
+import org.bouncycastle.crypto.params.HKDFParameters;
+import org.bouncycastle.openpgp.PGPException;
+import org.bouncycastle.openpgp.PGPUtil;
+import org.bouncycastle.openpgp.operator.PBESecretKeyDecryptor;
+import org.bouncycastle.openpgp.operator.PGPDigestCalculatorProvider;
+import org.bouncycastle.util.Arrays;
+
+public class JcePBESecretKeyDecryptorBuilder
+{
+    private OperatorHelper helper = OperatorUtils.createDefaultHelper();
+    private PGPDigestCalculatorProvider calculatorProvider;
+    private JceAEADUtil aeadUtil = new JceAEADUtil(helper);
+
+    private JcaPGPDigestCalculatorProviderBuilder calculatorProviderBuilder;
+
+    public JcePBESecretKeyDecryptorBuilder()
+    {
+        this.calculatorProviderBuilder = new JcaPGPDigestCalculatorProviderBuilder();
+    }
+
+    public JcePBESecretKeyDecryptorBuilder(PGPDigestCalculatorProvider calculatorProvider)
+    {
+        this.calculatorProvider = calculatorProvider;
+    }
+
+    public JcePBESecretKeyDecryptorBuilder setProvider(Provider provider)
+    {
+        this.helper = OperatorUtils.createProviderHelper(provider);
+        this.aeadUtil = new JceAEADUtil(helper);
+
+        if (calculatorProviderBuilder != null)
+        {
+            calculatorProviderBuilder.setProvider(provider);
+        }
+
+        return this;
+    }
+
+    public JcePBESecretKeyDecryptorBuilder setProvider(String providerName)
+    {
+        this.helper = OperatorUtils.createNamedHelper(providerName);
+        this.aeadUtil = new JceAEADUtil(helper);
+
+        if (calculatorProviderBuilder != null)
+        {
+            calculatorProviderBuilder.setProvider(providerName);
+        }
+
+        return this;
+    }
+
+    public PBESecretKeyDecryptor build(char[] passPhrase)
+        throws PGPException
+    {
+        if (calculatorProvider == null)
+        {
+            calculatorProvider = calculatorProviderBuilder.build();
+        }
+
+        return new PBESecretKeyDecryptor(passPhrase, calculatorProvider)
+        {
+            public byte[] recoverKeyData(int encAlgorithm, byte[] key, byte[] iv, byte[] keyData, int keyOff, int keyLen)
+                throws PGPException
+            {
+                return JcePBEKeyDataDecryptor.decryptKeyData(helper, encAlgorithm, "CFB", key,
+                    new IvParameterSpec(iv), keyData, keyOff, keyLen);
+            }
+
+            @Override
+            public byte[] recoverKeyData(int encAlgorithm, int aeadAlgorithm, byte[] s2kKey, byte[] iv, int packetTag, int keyVersion, byte[] keyData, byte[] pubkeyData)
+                throws PGPException
+            {
+                byte[] hkdfInfo = new byte[] {
+                    (byte) (0xC0 | packetTag), (byte) keyVersion, (byte) encAlgorithm, (byte) aeadAlgorithm
+                };
+                // TODO: Replace HDKF code with JCE based implementation
+                HKDFParameters hkdfParameters = new HKDFParameters(s2kKey, null, hkdfInfo);
+                HKDFBytesGenerator hkdfGen = new HKDFBytesGenerator(new SHA256Digest());
+                hkdfGen.init(hkdfParameters);
+                byte[] key = new byte[SymmetricKeyUtils.getKeyLengthInOctets(encAlgorithm)];
+                hkdfGen.generateBytes(key, 0, key.length);
+
+                byte[] aad = Arrays.prepend(pubkeyData, (byte) (0xC0 | packetTag));
+
+                SecretKey secretKey = new SecretKeySpec(key, PGPUtil.getSymmetricCipherName(encAlgorithm));
+                final Cipher c = aeadUtil.createAEADCipher(encAlgorithm, aeadAlgorithm);
+                try
+                {
+                    JceAEADCipherUtil.setUpAeadCipher(c, secretKey, Cipher.DECRYPT_MODE, iv, 128, aad);
+                    byte[] data = c.doFinal(keyData);
+                    return data;
+                }
+                catch (Exception e)
+                {
+                    throw new PGPException("Cannot extract AEAD protected secret key material", e);
+                }
+            }
+        };
+    }
+}

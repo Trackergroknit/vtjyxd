@@ -1,0 +1,27 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+package org.bouncycastle.jce.exception;
+
+/**
+ * 
+ * This is an extended exception. Java before version 1.4 did not offer the
+ * possibility the attach a cause to an exception. The cause of an exception is
+ * the <code>Throwable</code> object which was thrown and caused the
+ * exception. This interface must be implemented by all exceptions to accomplish
+ * this additional functionality.
+ * 
+ *
+ * @deprecated obsolete pre-1.4 cause-chaining shim; use the org.bouncycastle.jcajce.provider.util.SecurityExceptions
+ * factories (certPathValidatorException / certPathBuilderException / certificateEncodingException) or the
+ * standard java.security.cert exceptions directly.
+ */
+@Deprecated
+public interface ExtException
+{
+
+    /**
+     * Returns the cause of the exception.
+     * 
+     * @return The cause of the exception.
+     */
+    Throwable getCause();
+}
