@@ -1,6 +1,6 @@
 
 plugins {
-    id "biz.aQute.bnd.builder" version "7.1.0"
+    id "biz.aQute.bnd.builder" version "7.5.0"
 }
 
 dependencies {
@@ -13,8 +13,8 @@ dependencies {
     // The YubiKey backend is the one Bouncy Castle artifact with a third-party dependency, which is why
     // it is an artifact of its own: bcpgsc, like every other BC artifact, has none. YubiKit is declared
     // here, so an application depending on bcpgsc-yubikit gets it at the version this was built against.
-    implementation group: 'com.yubico.yubikit', name: 'openpgp', version: '3.2.0'
-    implementation group: 'com.yubico.yubikit', name: 'desktop', version: '3.2.0'
+    implementation group: 'com.yubico.yubikit', name: 'openpgp', version: '3.4.0'
+    implementation group: 'com.yubico.yubikit', name: 'desktop', version: '3.4.0'
 
     testImplementation project(':pgsc-test')
     testImplementation group: 'junit', name: 'junit', version: '4.13.2'
